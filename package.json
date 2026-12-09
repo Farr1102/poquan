@@ -1,0 +1,20 @@
+{
+  "name": "poquan",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "build": "node site/build.mjs",
+    "test": "node --test site/build.test.mjs",
+    "preview": "npm run build && wrangler dev",
+    "deploy": "npm run build && wrangler deploy"
+  },
+  "devDependencies": {
+    "markdown-it": "15.0.3",
+    "wrangler": "4.172.1",
+    "yaml": "2.9.1"
+  }
+}
