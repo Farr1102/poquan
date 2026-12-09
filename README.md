@@ -52,3 +52,16 @@ npm run preview
 生成器递归读取两组词条，在 `site/dist/` 生成首页、每条词条的 `/points/<slug>/` 页面、`sitemap.xml` 和 `robots.txt`。构建输出会报告词条数与 sitemap 地址数，后者包含首页。预览命令会启动本地静态站。
 
 维护者在已登录 Cloudflare Wrangler 的环境中执行 `npm run deploy`。Cloudflare Static Assets 直接服务生成的文件，配置里的自定义域名是 `poquan.vortoy.com`。
+
+## 分享卡片图
+
+`site/assets/share.png`（1200×630）是全站通用的分享图，构建时随 `assets/` 一起复制到 `site/dist/assets/`；首页与词条页在 `<head>` 写入 og/twitter 标签，`og:image` 指向 `https://poquan.vortoy.com/assets/share.png`。标签由构建期写入，禁用 JavaScript 时仍在；页面不加载任何脚本用于分享。
+
+图上写死的两个数字按以下口径取数：词条数 = `points/` 下 `.md` 文件数，关联数 = 各词条 `related` 数组元素总数（**有向引用数**；去重后的无向边数只作备查，不用作出图口径）。复核命令：
+
+```bash
+find points -name '*.md' | wc -l   # 词条数
+# 关联数：遍历每份 frontmatter 的 related 数组求和
+```
+
+出图 2026-12-09：词条 64 / 关联 262（有向）（去重无向边 167，仅备查）。**重出图阈值**：词条数或关联数任一较出图时变化超过 10，即重出图并更新本行快照与日期。

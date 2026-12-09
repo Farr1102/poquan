@@ -10,7 +10,36 @@ function jsonLd(data) {
   return `<script type="application/ld+json">${json}</script>`;
 }
 
-function layout({ title, description, path, content, structuredData = [], search = false }) {
+const shareImage = "/assets/share.png";
+const shareSiteName = "破圈 Poquan";
+const shareLocale = "zh_CN";
+const shareImageAlt = "破圈 Poquan 概念词条库";
+const shareImageWidth = 1200;
+const shareImageHeight = 630;
+
+// og:url 与 canonical 共用同一个由 origin + path 生成的 url，禁止另写一份字符串。
+// siteOrigin 允许构建期注入测试 origin（build.test.mjs 负例），默认沿用模块常量 origin。
+function shareTags({ siteOrigin, path, ogTitle, ogDescription, ogType }) {
+  const url = `${siteOrigin}${path}`;
+  const image = `${siteOrigin}${shareImage}`;
+  return `<meta property="og:title" content="${escapeHtml(ogTitle)}">
+    <meta property="og:description" content="${escapeHtml(ogDescription)}">
+    <meta property="og:url" content="${escapeHtml(url)}">
+    <meta property="og:site_name" content="${escapeHtml(shareSiteName)}">
+    <meta property="og:type" content="${ogType}">
+    <meta property="og:locale" content="${shareLocale}">
+    <meta property="og:image" content="${escapeHtml(image)}">
+    <meta property="og:image:width" content="${shareImageWidth}">
+    <meta property="og:image:height" content="${shareImageHeight}">
+    <meta property="og:image:alt" content="${escapeHtml(shareImageAlt)}">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="${escapeHtml(ogTitle)}">
+    <meta name="twitter:description" content="${escapeHtml(ogDescription)}">
+    <meta name="twitter:image" content="${escapeHtml(image)}">`;
+}
+
+function layout({ title, description, path, content, structuredData = [], search = false, share, siteOrigin = origin }) {
+  const canonical = path ? `${siteOrigin}${path}` : null;
   return `<!doctype html>
 <html lang="zh-CN">
   <head>
@@ -18,7 +47,8 @@ function layout({ title, description, path, content, structuredData = [], search
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>${escapeHtml(title)}</title>
     <meta name="description" content="${escapeHtml(description)}">
-    ${path ? `<link rel="canonical" href="${origin}${path}">` : '<meta name="robots" content="noindex">'}
+    ${canonical ? `<link rel="canonical" href="${canonical}">` : '<meta name="robots" content="noindex">'}
+    ${share ? shareTags({ siteOrigin, path, ogTitle: share.ogTitle, ogDescription: share.ogDescription, ogType: share.ogType }) : ""}
     <link rel="stylesheet" href="/assets/styles.css">
     ${structuredData.map(jsonLd).join("\n    ")}
     ${search ? '<script type="module" src="/assets/filter.js"></script>' : ""}
@@ -53,7 +83,7 @@ function card(point) {
   </li>`;
 }
 
-export function homePage(points) {
+export function homePage(points, siteOrigin = origin) {
   const description = "破圈是一座开源词条库。按行业关键词找到熟悉的词，沿关联词条去发现新的领域。";
   const domains = [...new Set(points.flatMap((point) => point.domain))].sort((a, b) => a.localeCompare(b, "zh-Hans"));
   const filters = points.length ? `<section class="filters" aria-label="筛选词条" hidden>
@@ -76,6 +106,8 @@ export function homePage(points) {
     title: "破圈 Poquan",
     description,
     path: "/",
+    siteOrigin,
+    share: { ogTitle: "破圈 Poquan · 概念词条库", ogDescription: description, ogType: "website" },
     search: points.length > 0,
     content: `<main class="wrap library">
       <section class="intro">
@@ -87,9 +119,9 @@ export function homePage(points) {
   });
 }
 
-export function pointPage(point, related) {
+export function pointPage(point, related, siteOrigin = origin) {
   const path = pointPath(point);
-  const url = origin + path;
+  const url = siteOrigin + path;
   const { term, what, domain, why, entry, body } = point;
   const relatedContent = related.length ? `<section class="related" aria-labelledby="related-heading">
     <h2 id="related-heading">相关词条</h2>
@@ -102,8 +134,11 @@ export function pointPage(point, related) {
     title: `${term} | 破圈 Poquan`,
     description: what,
     path,
+    siteOrigin,
+    // og:title 独立拼装，用中点『·』，不复用用竖线的 <title>。
+    share: { ogTitle: `${term} · 破圈 Poquan`, ogDescription: what, ogType: "article" },
     structuredData: [
-      { "@type": "DefinedTerm", "@id": `${url}#term`, url, name: term, description: what, inDefinedTermSet: `${origin}/` },
+      { "@type": "DefinedTerm", "@id": `${url}#term`, url, name: term, description: what, inDefinedTermSet: `${siteOrigin}/` },
       { "@type": "FAQPage", "@id": `${url}#faq`, url, mainEntity: [{
         "@type": "Question", name: entry, acceptedAnswer: { "@type": "Answer", text: `${what}\n${why}` },
       }] },
@@ -133,7 +168,7 @@ export function notFoundPage() {
   });
 }
 
-export function sitemap(paths) {
+export function sitemap(paths, siteOrigin = origin) {
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${paths
-    .map((path) => `  <url><loc>${escapeHtml(origin + path)}</loc></url>`).join("\n")}\n</urlset>\n`;
+    .map((path) => `  <url><loc>${escapeHtml(siteOrigin + path)}</loc></url>`).join("\n")}\n</urlset>\n`;
 }

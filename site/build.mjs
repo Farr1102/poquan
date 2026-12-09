@@ -148,17 +148,17 @@ async function writeBuild(outDir, pages) {
   }
 }
 
-export async function buildSite({ pointsDir, outDir }) {
+export async function buildSite({ pointsDir, outDir, siteOrigin = origin }) {
   const points = await readPoints(pointsDir);
   const { links, unresolved } = linkPoints(points);
   const ordered = [...points.values()].sort((a, b) => a.term.localeCompare(b.term, "zh-Hans") || a.slug.localeCompare(b.slug));
   const urls = ["/", ...ordered.map(pointPath)];
   const pages = [
-    ["index.html", homePage(ordered)],
+    ["index.html", homePage(ordered, siteOrigin)],
     ["404.html", notFoundPage()],
-    ["sitemap.xml", sitemap(urls)],
-    ["robots.txt", `User-agent: *\nAllow: /\n\nSitemap: ${origin}/sitemap.xml\n`],
-    ...ordered.map((point) => [join("points", point.slug, "index.html"), pointPage(point, [...links.get(point.slug)])]),
+    ["sitemap.xml", sitemap(urls, siteOrigin)],
+    ["robots.txt", `User-agent: *\nAllow: /\n\nSitemap: ${siteOrigin}/sitemap.xml\n`],
+    ...ordered.map((point) => [join("points", point.slug, "index.html"), pointPage(point, [...links.get(point.slug)], siteOrigin)]),
   ];
 
   await writeBuild(outDir, pages);
