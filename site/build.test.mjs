@@ -7,12 +7,35 @@ import { stringify } from "yaml";
 import { buildSite } from "./build.mjs";
 
 const origin = "https://poquan.vortoy.com";
+const TEST_TOKEN = "测试token-abcdef";
+const TEST_TODAY = "2026-12-10";
 
 async function fixture(t) {
   const root = await mkdtemp(join(tmpdir(), "poquan-test-"));
   t.after(() => rm(root, { recursive: true, force: true }));
   const pointsDir = join(root, "points");
+  const dailyDir = join(root, "daily");
   const outDir = join(root, "public");
+  await mkdir(dailyDir, { recursive: true });
+  // 默认样本台账：与 points 中默认词条同 slug，保证现有测试无需关心台账即可构建。
+  await writeFile(join(dailyDir, `${TEST_TODAY}.yaml`), [
+    `date: ${TEST_TODAY}`,
+    "picked:",
+    '  - term: "检索增强生成"',
+    "    verdict: 在库",
+    "    slug: rag",
+    '    reason: "库里已有的样本词"',
+    "    source: https://github.com/trending",
+    '  - term: "氛围编程"',
+    "    verdict: 新点",
+    '    reason: "库里还没有的样本词"',
+    "    source: https://www.zhihu.com/hot",
+    '  - term: "某明星离婚"',
+    "    verdict: 丢弃",
+    '    reason: "一年后不成立的样本"',
+    "    source: https://www.zhihu.com/hot",
+    "",
+  ].join("\n"));
   const defaults = {
     term: "检索增强生成",
     what: '从资料中找 “证据” & 回答。',
@@ -29,9 +52,20 @@ async function fixture(t) {
       await mkdir(dirname(file), { recursive: true });
       await writeFile(file, `---\n${stringify({ ...defaults, ...fields })}---\n${body}`);
     },
-    build: (siteOrigin) => buildSite({ pointsDir, outDir, ...(siteOrigin ? { siteOrigin } : {}) }),
+    build: (siteOrigin) => buildSite({ pointsDir, outDir, dailyDir, cwaToken: TEST_TOKEN, today: TEST_TODAY, ...(siteOrigin ? { siteOrigin } : {}) }),
     read: (path) => readFile(join(outDir, path), "utf8"),
     removePoint: (path) => rm(join(pointsDir, path)),
+    dailyDir,
+    async ledger(date, picked) {
+      const file = join(dailyDir, `${date}.yaml`);
+      await writeFile(file, `date: ${date}\npicked:\n${picked.map((row) => [
+        `  - term: "${row.term}"`,
+        `    verdict: ${row.verdict}`,
+        row.slug ? `    slug: ${row.slug}` : null,
+        `    reason: "${row.reason}"`,
+        `    source: ${row.source}`,
+      ].filter(Boolean).join("\n")).join("\n")}\n`);
+    },
   };
 }
 
@@ -46,11 +80,11 @@ test("nested Markdown pages, reciprocal links and search metadata share the site
 
   const report = await site.build();
   assert.equal(report.pointCount, 2);
-  assert.equal(report.sitemapCount, 3);
+  assert.equal(report.sitemapCount, 4); // 2 词条 + 首页 + /daily/
   assert.deepEqual([...report.unresolved.values()], [["uncollected"]]);
   const ragUrl = `${origin}/points/rag/`;
   const cognitiveUrl = `${origin}/points/cognitive-load/`;
-  assert.deepEqual(new Set(locations(await site.read("sitemap.xml"))), new Set([`${origin}/`, ragUrl, cognitiveUrl]));
+  assert.deepEqual(new Set(locations(await site.read("sitemap.xml"))), new Set([`${origin}/`, `${origin}/daily/`, ragUrl, cognitiveUrl]));
   assert.match(await site.read("robots.txt"), /Sitemap: https:\/\/poquan\.vortoy\.com\/sitemap\.xml/);
 
   const rag = await site.read("points/rag/index.html");
@@ -165,11 +199,17 @@ test("an invalid contribution keeps the last valid build and a deleted point lea
   await site.build();
   await site.point("broad/nested/rag.md");
   await assert.rejects(site.build(), /points\/tech\/rag\.md.*重复/);
-  assert.equal(locations(await site.read("sitemap.xml")).length, 2);
+  assert.equal(locations(await site.read("sitemap.xml")).length, 3); // 2 词条 + 首页 + /daily/
   await site.removePoint("broad/nested/rag.md");
   await site.point("tech/rag.md", { domain: [] });
   await assert.rejects(site.build(), /points\/tech\/rag\.md.*domain/);
   await site.removePoint("tech/rag.md");
-  assert.equal((await site.build()).sitemapCount, 1);
+  // 默认台账里的在库 slug=rag 已无对应词条，改为无在库条目后再构建空库。
+  await site.ledger(TEST_TODAY, [
+    { term: "氛围编程", verdict: "新点", reason: "样本", source: "https://www.zhihu.com/hot" },
+    { term: "某明星离婚", verdict: "丢弃", reason: "样本", source: "https://www.zhihu.com/hot" },
+    { term: "另一个新点", verdict: "新点", reason: "样本", source: "https://news.ycombinator.com/" },
+  ]);
+  assert.equal((await site.build()).sitemapCount, 2); // 0 词条 + 首页 + /daily/
   await assert.rejects(site.read("points/rag/index.html"), { code: "ENOENT" });
 });

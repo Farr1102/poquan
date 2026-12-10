@@ -1,0 +1,16 @@
+date: 2026-12-09
+picked:
+  - term: 古德哈特定律
+    verdict: 在库
+    slug: goodharts-law
+    reason: 指标治理话题在技术榜单上持续出现，库里已有词条
+    source: https://github.com/trending
+  - term: 回归均值
+    verdict: 在库
+    slug: regression-to-the-mean
+    reason: 统计误读讨论里再次出现，库里已有词条
+    source: https://news.ycombinator.com/
+  - term: 某明星离婚
+    verdict: 丢弃
+    reason: 一年后不成立，写不出一句不带当天新闻的 what，不入库
+    source: https://www.zhihu.com/hot

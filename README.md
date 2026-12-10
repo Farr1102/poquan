@@ -49,9 +49,44 @@ npm run build
 npm run preview
 ```
 
-生成器递归读取两组词条，在 `site/dist/` 生成首页、每条词条的 `/points/<slug>/` 页面、`sitemap.xml` 和 `robots.txt`。构建输出会报告词条数与 sitemap 地址数，后者包含首页。预览命令会启动本地静态站。
+生成器递归读取两组词条，在 `site/dist/` 生成首页、每条词条的 `/points/<slug>/` 页面、唯一的 `/daily/` 页面、`sitemap.xml` 和 `robots.txt`。构建输出会报告词条数、台账天数、热词数、sitemap 地址数与现算领域/标签数；sitemap 地址数 = 词条数 + 2（首页 + `/daily/`），`/daily/` 带 `lastmod`。预览命令会启动本地静态站。
 
-维护者在已登录 Cloudflare Wrangler 的环境中执行 `npm run deploy`。Cloudflare Static Assets 直接服务生成的文件，配置里的自定义域名是 `poquan.vortoy.com`。
+**构建期注入 CWA token**：`CWA_TOKEN` 环境变量由维护者在部署前提供，`build.mjs` 读取后写入全站 Cloudflare Web Analytics beacon；token 缺失时构建直接失败，不静默产出无统计的页面。
+
+```bash
+CWA_TOKEN=<token> npm run build
+```
+
+维护者在已登录 Cloudflare Wrangler 的环境中执行 `npm run deploy`（同样需要 `CWA_TOKEN`）。Cloudflare Static Assets 直接服务生成的文件，配置里的自定义域名是 `poquan.vortoy.com`。
+
+## 每日热词台账
+
+`daily/<date>.yaml` 一天一份，`date` 必须与文件名一致，同一天只能有一份。`picked` 3–5 条，每条含 `term`、`verdict`（在库 / 新点 / 丢弃）、`reason`、`source`；`在库` 另需 `slug`，且必须能在 `points/` 下找到对应词条。构建会校验这些约束，任一不满足即失败。
+
+- `/daily/` 按日期倒序显示最近 14 天的台账：`在库` 词链到词条页，`新点`（未入库）为纯文本，`丢弃` 不显示。
+- 首页热词模块只读最近 7 天台账，去重后 3–8 个词，静止、位于折叠线以上；超 7 天仍未入库的新点不再显示。两处共用同一份台账与同一套判定，保证同源。
+- 不生成 `/daily/<日期>/` 独立页；日期路径返回 404。
+
+## 观察窗与判据
+
+**观察窗起点**：GSC 后台显示的 sitemap 提交日期 —— **待核**（尚未拿到具体日期；不用构建或部署的执行时刻冒充）。拿到后回到本节把本行替换为实际提交日期。
+
+**§6 指标表**（每周一同一时间记一行）：
+
+| 类型 | 指标 | 目标 | 取数方式 |
+| --- | --- | --- | --- |
+| 供给（主） | 每周入库新点 | ≥ 3 个/周，4 周 ≥ 12 | `points/` 文件数与提交记录 |
+| 供给质量 | 候选转化率（进队列 → 入库） | ≥ 50% | 台账 `verdict` 统计 |
+| 治偏科 | 新增点里非 AI/技术类占比 | ≥ 40% | 新点 `domain` 归类 |
+| 需求（最硬） | GSC 查询词里出现来自热词队列的词 | 4 周内 ≥ 3 个 | GSC 效果报告，记查询词原文与日期 |
+| 索引健康 | sitemap 地址数 = 词条数 + 2 | 恒等 | 构建输出 + 线上 sitemap |
+| 索引健康 | 「重复/备用网页/noindex」新增 | 0 | GSC 索引页，每周一记 |
+| 回访 | `/daily/` 周 PV | 4 周内 ≥ 20 | Cloudflare Web Analytics |
+| 回访（间接） | `/points/` 周 PV 是否随热词上线抬升 | 第 2 周起高于第 1 周 | Cloudflare Web Analytics |
+
+**判有效**：供给目标（≥3/周）与需求信号（≥3 个查询词）同时达成。**判无效**：4 周内入库 < 8 个，或 GSC 查询词 0 个来自队列 → 改回按行业清单收点，不再按日。若 4 周后 `/daily/` PV 为 0 而新点产出正常，不算失败，供给价值已成立，回访价值另判。
+
+**周记录行模板**：`日期｜新点数｜转化率｜GSC 收录数｜GSC 查询词｜/daily/ PV｜/points/ PV`。
 
 ## 分享卡片图
 

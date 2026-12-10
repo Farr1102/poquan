@@ -1,0 +1,15 @@
+date: 2026-11-28
+picked:
+  - term: 脑机接口热度
+    verdict: 新点
+    reason: 当时榜单热议，但超七天仍未入库，首页不再挂这个空头支票
+    source: https://www.zhihu.com/hot
+  - term: 心流状态
+    verdict: 新点
+    reason: 概念一年后仍成立，待补来源后可以入库，当前库里没有
+    source: https://github.com/trending
+  - term: 沉没成本
+    verdict: 在库
+    slug: sunk-cost
+    reason: 决策类话题长期出现，库里已有词条
+    source: https://news.ycombinator.com/

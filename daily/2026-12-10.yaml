@@ -1,0 +1,16 @@
+date: 2026-12-10
+picked:
+  - term: 语义缓存
+    verdict: 在库
+    slug: prompt-caching
+    reason: 与 GitHub Trending 上的 prompt cache 讨论同指一件事，库里已有词条
+    source: https://github.com/trending
+  - term: 氛围编程
+    verdict: 新点
+    reason: 一年后仍成立，能一句话说清，且库里还没有这个词条
+    source: https://www.zhihu.com/hot
+  - term: 回归均值
+    verdict: 在库
+    slug: regression-to-the-mean
+    reason: Hacker News 讨论 A/B 测试误读时反复被引用，库里已有词条
+    source: https://news.ycombinator.com/

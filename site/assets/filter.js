@@ -22,6 +22,7 @@ function filter() {
   empty.hidden = matches !== 0;
 }
 
+filters.addEventListener("submit", (event) => event.preventDefault());
 query.addEventListener("input", filter);
 domain.addEventListener("change", filter);
 filter();
