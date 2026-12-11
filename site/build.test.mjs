@@ -52,7 +52,7 @@ async function fixture(t) {
       await mkdir(dirname(file), { recursive: true });
       await writeFile(file, `---\n${stringify({ ...defaults, ...fields })}---\n${body}`);
     },
-    build: (siteOrigin) => buildSite({ pointsDir, outDir, dailyDir, cwaToken: TEST_TOKEN, today: TEST_TODAY, ...(siteOrigin ? { siteOrigin } : {}) }),
+    build: (siteOrigin, options = {}) => buildSite({ pointsDir, outDir, dailyDir, cwaToken: TEST_TOKEN, today: options.today ?? TEST_TODAY, ...(siteOrigin ? { siteOrigin } : {}) }),
     read: (path) => readFile(join(outDir, path), "utf8"),
     removePoint: (path) => rm(join(pointsDir, path)),
     dailyDir,
@@ -191,6 +191,53 @@ test("share metadata follows an injected test origin and recovers without source
   // 源码常量未被手工改写，无残留。
   const pagesSource = await readFile(new URL("./pages.mjs", import.meta.url), "utf8");
   assert.ok(pagesSource.includes(`export const origin = "${origin}";`));
+});
+
+test("a stale ledger shows the ledger date, marks both pages stale and reports it without blocking", async (t) => {
+  const site = await fixture(t);
+  await site.point("tech/ai/rag.md");
+  // 台账最新日 = TEST_TODAY（2026-12-10）；注入构建日 2026-12-11 构造断档。
+  const buildDay = "2026-12-11";
+  const staleReport = await site.build(undefined, { today: buildDay });
+  const staleHome = await site.read("index.html");
+  const staleDaily = await site.read("daily/index.html");
+  const staleCount = (html) => html.match(/data-stale="true"/g)?.length ?? 0;
+
+  // ① 两处日期取台账日，且不出现构建日。
+  assert.match(staleHome, new RegExp(`<time datetime="${TEST_TODAY}">${TEST_TODAY}</time>`));
+  assert.ok(staleDaily.includes(`更新至 ${TEST_TODAY}。`));
+  assert.doesNotMatch(staleHome, new RegExp(buildDay));
+  assert.doesNotMatch(staleDaily, new RegExp(buildDay));
+
+  // ② 两处 data-stale="true" 各 1，文案含「还没有更新」与台账日。
+  assert.equal(staleCount(staleHome), 1);
+  assert.equal(staleCount(staleDaily), 1);
+  for (const html of [staleHome, staleDaily]) {
+    assert.match(html, new RegExp(`还没有更新[^<]*${TEST_TODAY}`));
+    // 说明不进抓取侧字段，也不进 sitemap。
+    assert.doesNotMatch(html.match(/<title>[^<]*<\/title>/)?.[0] ?? "", /还没有更新|data-stale/);
+    assert.doesNotMatch(metaValue(html, "name", "description") ?? "", /还没有更新|data-stale/);
+    assert.doesNotMatch(metaValue(html, "property", "og:description") ?? "", /还没有更新|data-stale/);
+    assert.doesNotMatch(metaValue(html, "name", "twitter:description") ?? "", /还没有更新|data-stale/);
+  }
+  assert.doesNotMatch(await site.read("sitemap.xml"), /还没有更新|data-stale/);
+
+  // ③ warnings 含断档告警行（同时含台账日与构建日）。
+  assert.equal(staleReport.stale, true);
+  assert.equal(staleReport.warnings.length, 1);
+  assert.equal(staleReport.warnings[0], `台账断档：最新 ${TEST_TODAY}，缺 ${buildDay}`);
+
+  // ④ 反向自证：today 等于台账日时 data-stale 变 0、warnings 为空。
+  const normalReport = await site.build(undefined, { today: TEST_TODAY });
+  assert.equal(staleCount(await site.read("index.html")), 0);
+  assert.equal(staleCount(await site.read("daily/index.html")), 0);
+  assert.deepEqual(normalReport.warnings, []);
+
+  // 边界：台账日期晚于构建日时单独告警、不算断档（不渲染说明）。
+  const futureReport = await site.build(undefined, { today: "2026-12-09" });
+  assert.deepEqual(futureReport.warnings, [`台账日期晚于构建日：最新 ${TEST_TODAY}，构建日 2026-12-09`]);
+  assert.equal(staleCount(await site.read("index.html")), 0);
+  assert.equal(staleCount(await site.read("daily/index.html")), 0);
 });
 
 test("an invalid contribution keeps the last valid build and a deleted point leaves no stale page", async (t) => {

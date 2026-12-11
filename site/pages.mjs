@@ -181,7 +181,12 @@ function relationMap(pointList) {
     </div>`;
 }
 
-function todaySection(words, date) {
+function staleNote(date) {
+  // VTY-54：台账断档时的一句说明。文案写死（AC-02 字符串级判据）：必含「还没有更新」与最新台账日。
+  return `<p class="notes" data-stale="true">今天还没有更新，先看最近一期 ${escapeHtml(date)}。</p>`;
+}
+
+function todaySection(words, date, stale = false) {
   const items = words.map((word) => {
     if (word.slug) {
       return `<li><a href="/points/${escapeHtml(word.slug)}/">${escapeHtml(word.term)}</a></li>`;
@@ -193,11 +198,12 @@ function todaySection(words, date) {
       <p class="today-label">今日热词 <time datetime="${date}">${date}</time></p>
       <ul class="today-list" role="list">${items}</ul>
       <a class="today-all" href="/daily/">全部热词 →</a>
+      ${stale ? staleNote(date) : ""}
     </div>
   </section>`;
 }
 
-export function homePage(points, { siteOrigin = origin, cwaToken, words = [], today = "", stats = {} } = {}) {
+export function homePage(points, { siteOrigin = origin, cwaToken, words = [], today = "", stats = {}, stale = false } = {}) {
   const description = "破圈是一座开源概念词条库：把重复出现的概念收成词条，沿关联词条从一个熟悉的词走进陌生的领域。";
   const pointCount = stats.pointCount ?? points.length;
   const domainCount = stats.domainCount ?? 0;
@@ -236,7 +242,7 @@ export function homePage(points, { siteOrigin = origin, cwaToken, words = [], to
           ${relationMap(points)}
         </div>
       </section>
-      ${todaySection(words, today)}
+      ${todaySection(words, today, stale)}
       <section class="index" id="index">
         <div class="wrap">
           <div class="index-head">
@@ -250,7 +256,7 @@ export function homePage(points, { siteOrigin = origin, cwaToken, words = [], to
   });
 }
 
-export function dailyPage(days, { siteOrigin = origin, cwaToken, today = "", pointsByTerm = new Map() } = {}) {
+export function dailyPage(days, { siteOrigin = origin, cwaToken, today = "", pointsByTerm = new Map(), stale = false } = {}) {
   const blocks = days.map((day) => {
     const rows = day.items.map((item) => {
       const state = display(item, pointsByTerm);
@@ -277,6 +283,7 @@ export function dailyPage(days, { siteOrigin = origin, cwaToken, today = "", poi
       <div class="daily-head">
         <h1>今日热词</h1>
         <p>每天从公开榜单里挑出值得留下的概念，记下判定与理由。最近十四天，按日期倒序。更新至 ${escapeHtml(today)}。</p>
+        ${stale ? staleNote(today) : ""}
         <a class="back" href="/">← 全部词条</a>
       </div>
       ${blocks || '<p class="empty">最近十四天还没有台账。</p>'}

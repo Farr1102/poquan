@@ -213,6 +213,14 @@ export async function buildSite({
   for (const point of points.values()) pointsByTerm.set(normalize(point.term), point.slug);
 
   const lastmod = days[0]?.date ?? ""; // days 已按日期倒序，最近日期在前
+  // VTY-54：显示日期一律取最新台账日；构建日 today 只用于热词窗口与「最近十四天」过滤。
+  // 台账断档（latest < today）与未来台账（latest > today）都要可断言，告警由返回值携带，CLI 只负责打印。
+  const displayDate = lastmod || today;
+  const stale = Boolean(lastmod) && lastmod < today;
+  const futureLedger = Boolean(lastmod) && lastmod > today;
+  const warnings = [];
+  if (stale) warnings.push(`台账断档：最新 ${lastmod}，缺 ${today}`);
+  if (futureLedger) warnings.push(`台账日期晚于构建日：最新 ${lastmod}，构建日 ${today}`);
   const urls = [
     { path: "/" },
     { path: "/daily/", lastmod },
@@ -230,8 +238,8 @@ export async function buildSite({
     return age >= 0 && age <= 13;
   });
   const pages = [
-    ["index.html", homePage(ordered, { siteOrigin, cwaToken, words, today, stats })],
-    ["daily/index.html", dailyPage(recent, { siteOrigin, cwaToken, today, pointsByTerm })],
+    ["index.html", homePage(ordered, { siteOrigin, cwaToken, words, today: displayDate, stats, stale })],
+    ["daily/index.html", dailyPage(recent, { siteOrigin, cwaToken, today: displayDate, pointsByTerm, stale })],
     ["404.html", notFoundPage({ siteOrigin, cwaToken })],
     ["sitemap.xml", sitemapXml],
     ["robots.txt", `User-agent: *\nAllow: /\n\nSitemap: ${siteOrigin}/sitemap.xml\n`],
@@ -244,6 +252,9 @@ export async function buildSite({
     sitemapCount: urls.length,
     ledgerDays: days.length,
     lastmod,
+    displayDate,
+    stale,
+    warnings,
     hotwords: words.length,
     stats,
     unresolved,
@@ -259,6 +270,8 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     });
     console.log(`已生成 ${result.pointCount} 条词条、${result.ledgerDays} 天台账、热词 ${result.hotwords} 个。sitemap 共 ${result.sitemapCount} 个地址（含首页与 /daily/），/daily/ lastmod=${result.lastmod}。`);
     console.log(`现算：${result.stats.domainCount} 个领域、${result.stats.labelCount} 个标签、${result.stats.pointCount} 个词条。隐私说明：${privacyText}`);
+    // VTY-54：台账断档/未来台账的告警，退出码仍为 0（不阻塞其它修复的部署）。
+    for (const warning of result.warnings) console.log(warning);
     for (const [file, refs] of result.unresolved) {
       console.warn(`points/${file} 的关联词暂未匹配到唯一词条 · ${refs.join("、")}`);
     }
